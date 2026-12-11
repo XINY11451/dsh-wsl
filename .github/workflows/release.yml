@@ -11,12 +11,12 @@ name: release
 # and no token can override that. `package.json` owns the name; this workflow only
 # has to avoid assuming it.
 #
-# npm authentication is TRUSTED PUBLISHING (OIDC) by default: the job asks GitHub
-# for a short-lived OIDC token and npm exchanges it for a publish credential, so
-# there is no long-lived secret to rotate or expire. The package's trusted
-# publisher must name this repository and this workflow file (PUBLISHING.md).
-# The legacy NPM_TOKEN secret is still honoured while the migration is verified;
-# once the secret is deleted, the OIDC path is the only one.
+# npm authentication is TRUSTED PUBLISHING (OIDC): the job asks GitHub for a
+# short-lived OIDC token and npm exchanges it for a publish credential, so there
+# is no long-lived secret to rotate or expire. The package's trusted publisher
+# must name this repository and this workflow file (PUBLISHING.md). The legacy
+# NPM_TOKEN secret is not configured; if one is ever added temporarily it wins,
+# so delete it afterwards.
 on:
   push:
     tags: ['v*']
@@ -99,15 +99,15 @@ jobs:
             gh release create "$tag" dsh-wsl.tgz --title "$tag" --generate-notes --latest
           fi
 
-      # npm auth, in this order:
-      #   1. trusted publishing (preferred): the job's OIDC token is exchanged for
-      #      a short-lived publish credential, so no secret has to exist or rotate.
+      # npm auth:
+      #   1. the legacy NPM_TOKEN secret, only if someone re-adds it (it wins).
+      #   2. trusted publishing (OIDC): the job's OIDC token is exchanged for a
+      #      short-lived publish credential, so no secret exists to rotate.
       #      Requires the package's trusted publisher to name this repository and
       #      this workflow file — see PUBLISHING.md.
-      #   2. the legacy NPM_TOKEN secret, kept only for the transition. When it is
-      #      present it wins; delete it after the OIDC path is verified.
-      # With neither, the step FAILS: the release asset already shipped, and a
-      # green run must not hide a missing npm publish.
+      # A token that is rejected (expired/revoked) falls back to OIDC. With
+      # neither, the step FAILS: the release asset already shipped, and a green
+      # run must not hide a missing npm publish.
       #
       # Failures here are reported through `::error::`, which GitHub records as a
       # check annotation — readable from the public API without repository
@@ -117,21 +117,9 @@ jobs:
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          # Migration switch: set the repository variable NPM_USE_TRUSTED_PUBLISHING=1
-          # to test the OIDC path while NPM_TOKEN still exists (otherwise the token
-          # wins). Delete the variable after the secret is gone; absence of a token
-          # already selects OIDC.
-          NPM_USE_TRUSTED: ${{ vars.NPM_USE_TRUSTED_PUBLISHING }}
         run: |
           set -uo pipefail
-          if [ "${NPM_USE_TRUSTED:-}" = "1" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-            auth="trusted-publishing"
-            # Never let a leftover token env be mistaken for the credential being
-            # tested: this branch must exercise OIDC, not the transitional secret.
-            unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG
-            rm -f "$RUNNER_TEMP/.npmrc"
-            echo "::notice::using npm trusted publishing (OIDC, migration switch)"
-          elif [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             auth="token"
             # A temp userconfig rather than setup-node's registry-url: an empty
             # `_authToken=${NODE_AUTH_TOKEN}` placeholder would make npm try a

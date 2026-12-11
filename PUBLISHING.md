@@ -209,14 +209,13 @@ Actions**, repository `XINY11451/dsh-wsl`, workflow `release.yml`, environment
 empty. The workflow file name must match exactly (`.github/workflows/release.yml`
 → `release.yml`).
 
-**Transition.** The workflow still honours an `NPM_TOKEN` secret, and when the
-secret is present it WINS over OIDC. To test OIDC without giving up the fallback,
-set the repository variable `NPM_USE_TRUSTED_PUBLISHING=1`: the next tag then
-publishes via trusted publishing while the secret still exists. Once a release's
-annotation says `published <version> to npm (trusted-publishing)`, delete the
-secret and revoke the old token (npmjs.com → Access Tokens), then delete the
-variable (no token already selects OIDC). After that a missing credential fails
-the npm step loudly, so a green run cannot hide a skipped publish.
+**Migration status.** The migration was verified on 2.3.1 (check annotation:
+`published 2.3.1 to npm (trusted-publishing)`) using a temporary repository
+variable to force OIDC while the old secret existed. The `NPM_TOKEN` secret and
+that variable are now deleted, so OIDC is the configured path. The workflow still
+honours a re-added `NPM_TOKEN` (it wins), so a temporary token can be used as an
+emergency fallback — delete it again after use. With neither credential the npm
+step fails loudly, so a green run cannot hide a skipped publish.
 
 **The old token expires — and bypass-2FA tokens are being restricted.** Granular
 tokens have a maximum lifetime of 90 days; the `NPM_TOKEN` secret created on
