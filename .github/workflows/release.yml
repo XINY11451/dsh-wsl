@@ -9,15 +9,23 @@ name: release
 # download count. The published name is `dsh-wsl-tool`, NOT the repository name:
 # the registry rejects `dsh-wsl` as too similar to the existing package `is-wsl`,
 # and no token can override that. `package.json` owns the name; this workflow only
-# has to avoid assuming it. The npm step needs the NPM_TOKEN secret: without it the
-# step warns and exits successfully, so the release asset still ships and a GREEN RUN
-# does not by itself prove npm was published — check the registry (see PUBLISHING.md).
+# has to avoid assuming it.
+#
+# npm authentication is TRUSTED PUBLISHING (OIDC) by default: the job asks GitHub
+# for a short-lived OIDC token and npm exchanges it for a publish credential, so
+# there is no long-lived secret to rotate or expire. The package's trusted
+# publisher must name this repository and this workflow file (PUBLISHING.md).
+# The legacy NPM_TOKEN secret is still honoured while the migration is verified;
+# once the secret is deleted, the OIDC path is the only one.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+  # Trusted publishing: the publish step exchanges this job's OIDC token for a
+  # short-lived npm credential.
+  id-token: write
 
 jobs:
   release:
@@ -26,11 +34,21 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          # Matches the toolchain the plugin is developed against.
-          node-version: '22'
-          # Writes the registry and the token placeholder into the runner's
-          # .npmrc, so `npm publish` authenticates from NODE_AUTH_TOKEN.
-          registry-url: 'https://registry.npmjs.org'
+          # The plugin runs inside DSH's Node 24; the release gate uses the same
+          # line so the syntax/module-load check matches the shipping runtime.
+          node-version: '24'
+          # No `registry-url`: that option writes an `_authToken=${NODE_AUTH_TOKEN}`
+          # placeholder into .npmrc even when the secret is absent, which would
+          # make npm try an empty token INSTEAD of exchanging the OIDC token.
+          # `package.json` pins `publishConfig.registry`, so the registry is fixed.
+
+      - name: npm new enough for trusted publishing
+        run: |
+          set -euo pipefail
+          # npm trusted publishing needs >= 11.5.1; a runner's bundled npm can lag.
+          npm install -g npm@11
+          node -v
+          npm -v
 
       # The behavioural suite needs Windows + WSL, so it cannot run here. These
       # gates can: syntax, and that the module actually imports — lib/ has no
@@ -79,47 +97,74 @@ jobs:
             gh release create "$tag" dsh-wsl.tgz --title "$tag" --generate-notes --latest
           fi
 
-      # `package.json` pins `publishConfig.registry`, so this cannot be sent to a
-      # read-only mirror by a developer's local .npmrc. Publishing needs a token
-      # that may bypass 2FA: an interactive login cannot answer an OTP prompt
-      # from an unattended run (npm answers 403 in that case).
+      # npm auth, in this order:
+      #   1. trusted publishing (preferred): the job's OIDC token is exchanged for
+      #      a short-lived publish credential, so no secret has to exist or rotate.
+      #      Requires the package's trusted publisher to name this repository and
+      #      this workflow file — see PUBLISHING.md.
+      #   2. the legacy NPM_TOKEN secret, kept only for the transition. When it is
+      #      present it wins; delete it after the OIDC path is verified.
+      # With neither, the step FAILS: the release asset already shipped, and a
+      # green run must not hide a missing npm publish.
       #
       # Failures here are reported through `::error::`, which GitHub records as a
       # check annotation — readable from the public API without repository
       # access, unlike the job log. That is deliberate: this step is the only
       # part of the pipeline that needs a credential, so when it breaks the
       # reason has to be legible without asking a human to copy it out.
-      #
-      # The step name carries no state. Whether it actually ran is visible in the
-      # jobs API as `started_at` on this step (`conclusion: skipped` has none), and
-      # whether it published is visible in the registry, never in the run colour:
-      # with NPM_TOKEN absent this step warns and exits 0 on purpose.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # Migration switch: set the repository variable NPM_USE_TRUSTED_PUBLISHING=1
+          # to test the OIDC path while NPM_TOKEN still exists (otherwise the token
+          # wins). Delete the variable after the secret is gone; absence of a token
+          # already selects OIDC.
+          NPM_USE_TRUSTED: ${{ vars.NPM_USE_TRUSTED_PUBLISHING }}
         run: |
           set -uo pipefail
-          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "NPM_TOKEN is not configured — skipping the npm publish."
-            echo "::warning::NPM_TOKEN is not set; the npm publish was skipped — the release asset shipped, npm did not."
-            exit 0
+          if [ "${NPM_USE_TRUSTED:-}" = "1" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            auth="trusted-publishing"
+            echo "::notice::using npm trusted publishing (OIDC, migration switch)"
+          elif [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            auth="token"
+            # A temp userconfig rather than setup-node's registry-url: an empty
+            # `_authToken=${NODE_AUTH_TOKEN}` placeholder would make npm try a
+            # blank token instead of the OIDC exchange.
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$RUNNER_TEMP/.npmrc"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"
+            if ! who="$(npm whoami 2>&1)"; then
+              # The token expires every 90 days. If OIDC is available, a dead token
+              # must not fail a release that trusted publishing could publish: drop
+              # the stale credential and let npm exchange the OIDC token.
+              if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+                auth="trusted-publishing"
+                unset NPM_CONFIG_USERCONFIG
+                rm -f "$RUNNER_TEMP/.npmrc"
+                echo "::warning::NPM_TOKEN was rejected ($(echo "$who" | head -c 160)); falling back to trusted publishing (OIDC)"
+              else
+                echo "::error::npm whoami rejected NPM_TOKEN and no OIDC is available: $(echo "$who" | head -c 300)"
+                exit 1
+              fi
+            else
+              echo "authenticated as: ${who}"
+              echo "::notice::npm token authenticates as ${who}"
+            fi
+          elif [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            auth="trusted-publishing"
+            echo "::notice::using npm trusted publishing (OIDC)"
+          else
+            echo "::error::no npm credential: configure trusted publishing for this package (PUBLISHING.md) or set NPM_TOKEN"
+            exit 1
           fi
 
           echo "registry: $(npm config get registry)"
-          if ! who="$(npm whoami 2>&1)"; then
-            echo "::error::npm whoami rejected the token: $(echo "$who" | head -c 300)"
-            exit 1
-          fi
-          echo "authenticated as: ${who}"
-          echo "::notice::npm token authenticates as ${who}"
-
           if ! output="$(npm publish "./${TARBALL}" 2>&1)"; then
             echo "$output"
             # The first `npm error` line is only the code; the sentence that says
             # WHY is on the following one, so keep a few.
             reason="$(echo "$output" | grep 'npm error' | head -3 | tr -d '\r' | tr '\n' ' ' | head -c 400)"
-            echo "::error::npm publish failed: ${reason:-see the log}"
+            echo "::error::npm publish (${auth}) failed: ${reason:-see the log}"
             exit 1
           fi
           echo "$output"
-          echo "::notice::published $(node -p "require('./package.json').version") to npm"
+          echo "::notice::published $(node -p "require('./package.json').version") to npm (${auth})"

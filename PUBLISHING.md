@@ -149,18 +149,17 @@ both that the entry stays relative and that it resolves.
    Two things make a published release look unpublished, so rule them out before
    believing a negative:
 
-   - **A green run is not proof that npm was published.** The `Publish to npm`
-     step exits 0 with a warning when `NPM_TOKEN` is absent, so the run stays
-     green while npm is skipped. Ask the jobs API whether the step really ran —
-     a real run has `started_at`; a skipped one has `conclusion: skipped` and no
-     timestamp — and ask the registry what actually handles the version
-     (`time[<version>]` on the packument).
+   - **A green run is no longer ambiguous.** The `Publish to npm` step now FAILS
+     when it has neither trusted publishing nor `NPM_TOKEN`, instead of skipping
+     with a warning, and the success annotation names the method:
+     `published <version> to npm (trusted-publishing)` or `(token)`. So the run
+     colour and the annotation agree; still confirm the registry for the version.
 
    - **A failing `npm whoami` says nothing about the release.** A stale token in
      `~/.npmrc` only means that machine cannot publish by hand; CI has its own
-     credential. Release state lives in the three artifacts — the tag's commit,
-     the release asset, and the registry tarball — so compare their bytes rather
-     than your credentials.
+     credential (or none, with trusted publishing). Release state lives in the
+     three artifacts — the tag's commit, the release asset, and the registry
+     tarball — so compare their bytes rather than your credentials.
 
    Expect the registry's caches to lag a publish by minutes, and to lag
    *inconsistently*: the full packument, the abbreviated (install) packument,
@@ -180,6 +179,43 @@ both that the entry stays relative and that it resolves.
    **Catalog**: the catalog's generated data is at
    <https://awesome-dsh-plugin.com/plugins.json> — look up `dsh-wsl` and read
    `npm`, `version`, `downloads`, `install`, `tarball`.
+
+## npm publish credentials (trusted publishing)
+
+The workflow authenticates to npm with **trusted publishing (OIDC)**: GitHub mints
+a short-lived OIDC token for the job and npm exchanges it for a publish credential
+(`permissions: id-token: write`, npm ≥ 11.5.1, no `registry-url` auth placeholder).
+There is no stored secret to rotate and nothing that expires.
+
+One-time setup, on the package owner's account:
+
+```sh
+npm login                                    # interactive, 2FA/web
+npm trust github dsh-wsl-tool --file release.yml --repo XINY11451/dsh-wsl -y
+npm trust list dsh-wsl-tool                  # shows the publisher it recorded
+```
+
+The npm web UI is equivalent: package → **Settings → Trusted publishing → GitHub
+Actions**, repository `XINY11451/dsh-wsl`, workflow `release.yml`, environment
+empty. The workflow file name must match exactly (`.github/workflows/release.yml`
+→ `release.yml`).
+
+**Transition.** The workflow still honours an `NPM_TOKEN` secret, and when the
+secret is present it WINS over OIDC. To test OIDC without giving up the fallback,
+set the repository variable `NPM_USE_TRUSTED_PUBLISHING=1`: the next tag then
+publishes via trusted publishing while the secret still exists. Once a release's
+annotation says `published <version> to npm (trusted-publishing)`, delete the
+secret and revoke the old token (npmjs.com → Access Tokens), then delete the
+variable (no token already selects OIDC). After that a missing credential fails
+the npm step loudly, so a green run cannot hide a skipped publish.
+
+**The old token expires.** Granular tokens have a maximum lifetime of 90 days; the
+`NPM_TOKEN` secret created on 2026-09-19 therefore expires around 2026-12-18.
+Trusted publishing removes that deadline. If it cannot be configured in time, the
+stopgap is a fresh granular token: npmjs.com → Access Tokens → Generate New Token
+→ Granular, 90 days, package `dsh-wsl-tool` read/write, **Bypass 2FA** enabled,
+then update the repository's `NPM_TOKEN` secret (GitHub → Settings → Secrets and
+variables → Actions). That is a rotation, not a fix.
 
 ## The catalog entry
 
@@ -263,10 +299,10 @@ embed at the new name: no build step, no design tool.
   `GITHUB_TOKEN` on the maintainer machine, so anything that must be diagnosable
   without a credential belongs in an annotation.
 - **An interactive `npm publish` asks for a one-time password** and cannot be
-  driven from an unattended run. CI authenticates with a granular token that may
-  bypass 2FA, stored as the `NPM_TOKEN` secret; with the secret absent the step
-  skips with a notice instead of failing. Now that the package exists, OIDC
-  trusted publishing is the better replacement.
+  driven from an unattended run. CI uses trusted publishing (OIDC), which needs
+  no token and no OTP; a granular `NPM_TOKEN` is only the transition fallback.
+  With neither credential the publish step fails loudly (the release asset has
+  already shipped), so a green run always means npm was published.
 - **`publishConfig.registry` in `package.json` wins** over a developer's
   `~/.npmrc` mirror, so a mirror configured for reads cannot intercept a publish.
 - **The profile's dependency key is not the package name** (`dsh-wsl` versus
