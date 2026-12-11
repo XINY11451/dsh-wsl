@@ -187,13 +187,19 @@ a short-lived OIDC token for the job and npm exchanges it for a publish credenti
 (`permissions: id-token: write`, npm ≥ 11.5.1, no `registry-url` auth placeholder).
 There is no stored secret to rotate and nothing that expires.
 
-One-time setup, on the package owner's account:
+One-time setup, on the package owner's account. **Account-level 2FA must be
+enabled first** — without it the trust endpoint answers
+`403 {"message":"Please enable 2fa for your account"}`, and a bypass-2FA granular
+token cannot do this operation either (npm's 2026 restriction):
 
 ```sh
 npm login                                    # interactive, 2FA/web
 npm trust github dsh-wsl-tool --file release.yml --repo XINY11451/dsh-wsl -y
 npm trust list dsh-wsl-tool                  # shows the publisher it recorded
 ```
+
+If the CLI still returns 403 after 2FA is on, use the web UI: package →
+Settings → Trusted publishing → GitHub Actions.
 
 The npm web UI is equivalent: package → **Settings → Trusted publishing → GitHub
 Actions**, repository `XINY11451/dsh-wsl`, workflow `release.yml`, environment
@@ -209,13 +215,16 @@ secret and revoke the old token (npmjs.com → Access Tokens), then delete the
 variable (no token already selects OIDC). After that a missing credential fails
 the npm step loudly, so a green run cannot hide a skipped publish.
 
-**The old token expires.** Granular tokens have a maximum lifetime of 90 days; the
-`NPM_TOKEN` secret created on 2026-09-19 therefore expires around 2026-12-18.
-Trusted publishing removes that deadline. If it cannot be configured in time, the
-stopgap is a fresh granular token: npmjs.com → Access Tokens → Generate New Token
-→ Granular, 90 days, package `dsh-wsl-tool` read/write, **Bypass 2FA** enabled,
-then update the repository's `NPM_TOKEN` secret (GitHub → Settings → Secrets and
-variables → Actions). That is a rotation, not a fix.
+**The old token expires — and bypass-2FA tokens are being restricted.** Granular
+tokens have a maximum lifetime of 90 days; the `NPM_TOKEN` secret created on
+2026-09-19 therefore expires around 2026-12-18, and npm is additionally
+restricting bypass-2FA tokens for direct publishing (the notice `npm login`
+prints links to the policy). Trusted publishing removes both problems. If it
+cannot be configured in time, the stopgap is a fresh granular token: npmjs.com →
+Access Tokens → Generate New Token → Granular, 90 days, package `dsh-wsl-tool`
+read/write, **Bypass 2FA** enabled, then update the repository's `NPM_TOKEN`
+secret (GitHub → Settings → Secrets and variables → Actions). That is a rotation,
+not a fix.
 
 ## The catalog entry
 
