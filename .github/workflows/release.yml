@@ -45,8 +45,10 @@ jobs:
       - name: npm new enough for trusted publishing
         run: |
           set -euo pipefail
-          # npm trusted publishing needs >= 11.5.1; a runner's bundled npm can lag.
-          npm install -g npm@11
+          # The registry's trusted-publishing API now expects npm >= 12.2.0
+          # (npm 11's `trust` payload omitted the required permissions field and
+          # got 400 Bad Request). A runner's bundled npm can lag.
+          npm install -g npm@12
           node -v
           npm -v
 

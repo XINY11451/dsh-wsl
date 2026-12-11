@@ -184,8 +184,10 @@ both that the entry stays relative and that it resolves.
 
 The workflow authenticates to npm with **trusted publishing (OIDC)**: GitHub mints
 a short-lived OIDC token for the job and npm exchanges it for a publish credential
-(`permissions: id-token: write`, npm ≥ 11.5.1, no `registry-url` auth placeholder).
-There is no stored secret to rotate and nothing that expires.
+(`permissions: id-token: write`, npm ≥ 12.2.0, no `registry-url` auth placeholder).
+There is no stored secret to rotate and nothing that expires. npm 11 is too old:
+its `trust` command sent no `permissions` field and the registry answered
+`400 Bad Request`.
 
 One-time setup, on the package owner's account. **Account-level 2FA must be
 enabled first** — without it the trust endpoint answers
@@ -194,12 +196,13 @@ token cannot do this operation either (npm's 2026 restriction):
 
 ```sh
 npm login                                    # interactive, 2FA/web
-npm trust github dsh-wsl-tool --file release.yml --repo XINY11451/dsh-wsl -y
+npm trust github dsh-wsl-tool --file release.yml --repo XINY11451/dsh-wsl \
+  --allow-publish -y                         # npm >= 12.2.0; the flag is required
 npm trust list dsh-wsl-tool                  # shows the publisher it recorded
 ```
 
 If the CLI still returns 403 after 2FA is on, use the web UI: package →
-Settings → Trusted publishing → GitHub Actions.
+Settings → Trusted publishing → GitHub Actions (tick **Allow npm publish**).
 
 The npm web UI is equivalent: package → **Settings → Trusted publishing → GitHub
 Actions**, repository `XINY11451/dsh-wsl`, workflow `release.yml`, environment
