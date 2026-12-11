@@ -126,6 +126,10 @@ jobs:
           set -uo pipefail
           if [ "${NPM_USE_TRUSTED:-}" = "1" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
             auth="trusted-publishing"
+            # Never let a leftover token env be mistaken for the credential being
+            # tested: this branch must exercise OIDC, not the transitional secret.
+            unset NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG
+            rm -f "$RUNNER_TEMP/.npmrc"
             echo "::notice::using npm trusted publishing (OIDC, migration switch)"
           elif [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             auth="token"
