@@ -63,6 +63,7 @@ import { createLazyTerminalTransport } from './lib/pty-transport.js'
 import { answerJson, isJsonRequest, readJsonBody } from './lib/http.js'
 import { createSubtaskLog, projectSubtask } from './lib/subtasks.js'
 import { createChannel } from './lib/channel.js'
+import { promptSessionId } from './lib/prompt-context.js'
 import { execFile } from 'node:child_process'
 
 export const name = 'tool-wsl'
@@ -862,15 +863,13 @@ export function apply(ctx, settings = {}) {
             interpolate: false,
             text: (context) => {
               if (channel === null) return ''
-              const session = context?.agent?.session?.id ?? context?.agent?.id ?? ''
-              return channel.terminalContextFor(String(session))
+              return channel.terminalContextFor(promptSessionId(context))
             },
           })
           ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
             const assembled = await next()
             try {
-              const session = context?.agent?.session?.id ?? context?.agent?.id ?? ''
-              channel?.rotateTerminalContext?.(String(session))
+              channel?.rotateTerminalContext?.(promptSessionId(context))
             } catch {
               // Bookkeeping; it must never fail a request.
             }

@@ -506,7 +506,7 @@ on those hosts instead of reaching into the user's shell. The other tools are
 plain subprocess calls and still run there, but the package itself does not claim
 that support.
 
-Verified against DSH **0.2.2-rc.5** (and 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
+Verified against DSH **0.3.0-rc.2** (and 0.2.2-rc.5, 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
 `assertSupportedJsonSchema`, the subprocess seam is exercised against the real
 provider rather than a shim, and the background-job path is checked against the
 real job registry, including the session-id ownership fence (0.2.1 hands out
@@ -887,7 +887,7 @@ them process-wide, so no preset declares the row.
 ### Tests
 
 ```sh
-npm test          # 1696 host checks against real WSL (shim for ctx.subprocess) + 318 client checks
+npm test          # 1701 host checks against real WSL (shim for ctx.subprocess) + 318 client checks
 npm run test:real # the same checks against the REAL provider, plus the seam-fact suite
 ```
 

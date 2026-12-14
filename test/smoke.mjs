@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { apply, buildConfig } from '../index.js'
 import { resolveConfig } from '../lib/config.js'
+import { promptSessionId } from '../lib/prompt-context.js'
 import { pickSchemaBuilder } from '../lib/schema.js'
 import { buildCdCommand, quotePath, shellQuote, windowsPathToWsl } from '../lib/paths.js'
 import { FS_EXIT, expandIncludeGlobs, grepFallbackPattern, grepScript, parseGrepZ, parseRgJson, previewLine, readScript, writeScript } from '../lib/fs-ops.js'
@@ -7194,6 +7195,18 @@ async function channelUnitTests() {
         host.contexts[0]?.interpolate, false)
       eq('with no captured screen its text is empty',
         host.contexts[0]?.text({ agent: { session: { id: 'no-context' } } }), '')
+      // DSH 0.3 changed AssembleContext from an Agent to the Session being
+      // assembled. The helper reads the new shape first and keeps the old one.
+      eq('the prompt-session helper reads DSH 0.3 context.session',
+        promptSessionId({ session: { id: 'session-3' } }), 'session-3')
+      eq('and still reads the older agent session shape',
+        promptSessionId({ agent: { session: { id: 'session-2' } } }), 'session-2')
+      eq('and an agent id when no session object is present',
+        promptSessionId({ agent: { id: 'session-1' } }), 'session-1')
+      eq('and yields empty without either',
+        promptSessionId(undefined), '')
+      eq('the text callback accepts a session-shaped context',
+        host.contexts[0]?.text({ session: { id: 'no-context' } }), '')
       eq('it asks the host where HARNESS_SOURCE sits', host.orderRequests[0], 'HARNESS_SOURCE')
       eq('the assembly hook is registered', host.assembleHandlers.length, 1)
       const assembled = await host.assembleHandlers[0](undefined, { agent: { session: { id: 'no-context' } } }, async () => 'assembled')
