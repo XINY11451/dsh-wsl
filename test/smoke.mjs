@@ -5023,13 +5023,13 @@ async function toolTests(tools, shim) {
 
   // The DSH floor the MARKET reads. dsh-market fetches `<name>/latest` from the
   // registry and compares `engines.dsh` (or `dsh.engines.dsh`) against the host
-  // version, so this field IS the entry's compatibility badge. The prerelease in
-  // the floor is load-bearing: `>=0.1.7` evaluates to FALSE on `0.1.7-rc.2`, the
-  // release the README says this plugin is verified against, and the market would
-  // then report the plugin as incompatible with its own verified host. DSH core
-  // ignores `engines` — it evaluates `peerDependencies` on `@deepseek-ai/dsh*` —
-  // so declaring it cannot get the plugin disabled.
-  eq('the manifest declares the DSH floor the market reads', manifest.engines?.dsh, '>=0.2.1-rc.2')
+  // version, so this field IS the entry's compatibility badge. Every supported
+  // prerelease line needs its own `||` branch: node-semver excludes
+  // `0.2.2-rc.5` / `0.2.3-alpha.2` / `0.3.0-rc.2` from a range whose only
+  // prerelease comparator is on 0.2.1, even though those are the releases the
+  // plugin is verified against (and DSH's install gate reads engines.dsh first).
+  eq('the manifest declares the DSH range the market reads', manifest.engines?.dsh,
+    '^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2')
 
 
   // The optional half: it must address a real composed row by id, must not switch
