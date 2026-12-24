@@ -475,10 +475,11 @@ specifier you install under.
    checkout (which names the dependency after this package).
 
 2. Nothing else. The package's `cordis.patch.yml` inserts the `tool-wsl` row
-   itself when the bundle is loaded, process-wide, so the tools are
-   available to every agent preset without further wiring. **There is no mode to
-   pick and nothing to add to a preset** — the left-sidebar WSL panel arrives the
-   same way.
+   itself when the bundle is loaded, process-wide. One DSH-side exception: since
+   0.3.0-rc.2 the built-in **Chat** preset offers only its own web tools (anything
+   else returns `UNKNOWN_TOOL`), so use **Standard** or another non-Chat preset
+   for the WSL tools. **There is no plugin-specific mode to pick and nothing to
+   add to a preset** — the left-sidebar WSL panel arrives the same way.
 
    Do **not** also list `tool-wsl` in a preset: DSH registers tools by name, and
    the second registration fails with
@@ -509,7 +510,7 @@ on those hosts instead of reaching into the user's shell. The other tools are
 plain subprocess calls and still run there, but the package itself does not claim
 that support.
 
-Verified against DSH **0.3.0-rc.2** (and 0.2.2-rc.5, 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
+Verified against DSH **0.3.0-rc.5** (and 0.3.0-rc.2, 0.2.2-rc.5, 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
 `assertSupportedJsonSchema`, the subprocess seam is exercised against the real
 provider rather than a shim, and the background-job path is checked against the
 real job registry, including the session-id ownership fence (0.2.1 hands out
@@ -884,8 +885,9 @@ DSH host plane. Iterate by pointing a profile dependency at the checkout:
 { "dependencies": { "dsh-wsl-tool": "file:/path/to/dsh-wsl" } }
 ```
 
-then restart DSH and call the tools from **any** session: the bundle patch registers
-them process-wide, so no preset declares the row.
+then restart DSH and call the tools from a **Standard** (or another non-Chat)
+session: the bundle patch registers them process-wide, so no preset declares the
+row.
 
 ### Tests
 

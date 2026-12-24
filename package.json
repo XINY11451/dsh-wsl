@@ -1,6 +1,6 @@
 {
   "name": "dsh-wsl-tool",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Brings 11 WSL tools into DSH on Windows: run Linux commands with timeouts, background jobs, and dangerous-command guards; work with WSL files natively, avoiding UNC path conversion and 9p latency (atomic writes, line ranges, regex grep, mtime-ordered globs); use persistent wsl-term shells and collaborate with terminals you opened, which stay read-only until you hand over input; send DSH prompts from inside WSL via dsh; inspect interop, network, and mount boundaries with wsl-doctor; bootstrap toolchains; and toggle tools live in the sidebar.",
   "type": "module",
   "main": "index.js",

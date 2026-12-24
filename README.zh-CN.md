@@ -385,8 +385,10 @@ wsl-grep({ pattern: 'PasswordAuthentication', path: '/etc/ssh', asRoot: true })
    （依赖名会取本包自身的名字）。
 
 2. 不必再做别的。本包的 `cordis.patch.yml` 会在组合包加载时**自己插入** `tool-wsl` 行
-   （进程级），因此这些工具对所有 agent preset 都可用，无需额外接线。**不需要选择任何模式，
-   也不要在 preset 里加任何东西**——左侧栏的 WSL 面板同样是这样出现的。
+   （进程级），无需额外接线。**例外**：DSH 0.3.0-rc.2 起，内置 **Chat** 预设只提供它自己的
+   网页工具（调用其他工具会返回 `UNKNOWN_TOOL`）；需要 WSL 工具时请用 **Standard** 或其他
+   非 Chat 预设。插件没有自己的模式要选，也不要在 preset 里加任何东西——左侧栏的 WSL 面板
+   同样是这样出现的。
 
    **不要**再在 preset 里列一遍 `tool-wsl`：DSH 按名字注册工具，第二次注册会直接失败
    —— `tool "wsl" is already registered in this scope`。这一行只由组合包提供。
@@ -408,7 +410,7 @@ wsl-grep({ pattern: 'PasswordAuthentication', path: '/etc/ssh', asRoot: true })
 终端工具在这些宿主上会明确报告「无法驱动终端」，而不是伸手进你的 shell。其余工具只是普通的 subprocess
 调用，在老宿主上仍然能跑，但包本身不再作出那个支持承诺。
 
-已在 DSH **0.3.0-rc.2** 上验证（0.2.2-rc.5、0.2.3-alpha.2 与更早的 0.2.2-rc.1、0.2.1-rc.5、0.2.1-rc.3 同样验证过）：工具 schema 通过 DSH 自己的 `assertSupportedJsonSchema`；
+已在 DSH **0.3.0-rc.5** 上验证（0.3.0-rc.2、0.2.2-rc.5、0.2.3-alpha.2 与更早的 0.2.2-rc.1、0.2.1-rc.5、0.2.1-rc.3 同样验证过）：工具 schema 通过 DSH 自己的 `assertSupportedJsonSchema`；
 subprocess 接缝是跑在**真实 provider** 上而非替身；后台任务路径跑在**真实 job 注册表**上，
 包含「会话 id 属主围栏」（0.2.1 的 job id 是 `kind-<16 hex>`，所以检查读注册表给的那个 id，
 而不是假定形状）。这套检查就是 `test/real-seam.mjs`，约一分钟即可重验一个新宿主——升级后把它
@@ -766,8 +768,8 @@ argv 包一层过 `ctx.sandbox`）和文件系统服务（`@deepseek-ai/dsh-fs-s
 { "dependencies": { "dsh-wsl-tool": "file:/path/to/dsh-wsl" } }
 ```
 
-然后重启 DSH，在**任意**会话里调用工具即可：组合包 patch 是进程级注册的，没有哪个 preset
-需要声明这一行。
+然后重启 DSH，在 **Standard**（或其他非 Chat）会话里调用工具即可：组合包 patch 是进程级
+注册的，没有哪个 preset 需要声明这一行。
 
 ### 测试
 
