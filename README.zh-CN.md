@@ -401,16 +401,20 @@ wsl-grep({ pattern: 'PasswordAuthentication', path: '/etc/ssh', asRoot: true })
 
 ## 兼容性
 
-清单里声明了它需要的 DSH —— `"engines": { "dsh": "^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2" }`。
+清单里声明了它需要的 DSH —— `"engines": { "dsh": "^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2 || ^0.4.0-rc.2" }`。
 每个 `||` 分支都给自己那条版本线放了一个预发布比较符，因为 node-semver 会把
 `0.2.2-rc.5`、`0.2.3-alpha.2`、`0.3.0-rc.2` 从只有 0.2.1 预发布比较符的范围里排除掉。
 有两处会依据这条声明行动：插件市场把它在条目上标成要求，并在装到更老的宿主上之前给出提醒；
-宿主自己的安装门禁也会拒绝「声明的范围不含当前 DSH」的版本。**支持范围是 0.2.1（从 rc.2 起）到 0.3.x**：
+宿主自己的安装门禁也会拒绝「声明的范围不含当前 DSH」的版本。**支持范围是 0.2.1（从 rc.2 起）到 0.4.x**：
 旧代终端兼容层（DSH ≤0.2.0，插件可以通过 `terminalController.follow`/`write` 直接驱动浏览器终端）已经删除，
 终端工具在这些宿主上会明确报告「无法驱动终端」，而不是伸手进你的 shell。其余工具只是普通的 subprocess
 调用，在老宿主上仍然能跑，但包本身不再作出那个支持承诺。
 
-已在 DSH **0.3.0-rc.5** 上验证（0.3.0-rc.2、0.2.2-rc.5、0.2.3-alpha.2 与更早的 0.2.2-rc.1、0.2.1-rc.5、0.2.1-rc.3 同样验证过）：工具 schema 通过 DSH 自己的 `assertSupportedJsonSchema`；
+DSH 0.4 把工作区目录从 `workspace.path` 移进了它的默认环境
+（`workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`）。WSL 通道会从新位置读工作区
+标签，同时保留旧的 `workspace.path` 回退。
+
+已在 DSH **0.4.0-rc.2** 上验证（0.3.0-rc.5、0.3.0-rc.2、0.2.2-rc.5、0.2.3-alpha.2 与更早的 0.2.2-rc.1、0.2.1-rc.5、0.2.1-rc.3 同样验证过）：工具 schema 通过 DSH 自己的 `assertSupportedJsonSchema`；
 subprocess 接缝是跑在**真实 provider** 上而非替身；后台任务路径跑在**真实 job 注册表**上，
 包含「会话 id 属主围栏」（0.2.1 的 job id 是 `kind-<16 hex>`，所以检查读注册表给的那个 id，
 而不是假定形状）。这套检查就是 `test/real-seam.mjs`，约一分钟即可重验一个新宿主——升级后把它
@@ -774,7 +778,7 @@ argv 包一层过 `ctx.sandbox`）和文件系统服务（`@deepseek-ai/dsh-fs-s
 ### 测试
 
 ```sh
-npm test          # 1701 项宿主检查（跑在真实 WSL 上，仅用 shim 顶替 ctx.subprocess）+ 318 项客户端检查
+npm test          # 1705 项宿主检查（跑在真实 WSL 上，仅用 shim 顶替 ctx.subprocess）+ 318 项客户端检查
 npm run test:real # 同一套检查改跑真实 provider，外加 seam 事实套件
 ```
 

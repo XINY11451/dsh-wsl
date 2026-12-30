@@ -496,21 +496,25 @@ forever.
 
 ## Compatibility
 
-The manifest declares the DSH it needs — `"engines": { "dsh": "^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2" }`.
+The manifest declares the DSH it needs — `"engines": { "dsh": "^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2 || ^0.4.0-rc.2" }`.
 Each `||` branch carries a prerelease comparator for its own release line, because
 node-semver otherwise excludes `0.2.2-rc.5`, `0.2.3-alpha.2` and `0.3.0-rc.2` from
 a range whose only prerelease comparator is on 0.2.1.
 Two readers act on that declaration: the plugin market shows it as a requirement on
 the entry and warns before an install onto an older host, and the host's own
 install gate refuses a release whose declared range excludes the running DSH.
-Only 0.2.1 (from rc.2) through 0.3.x is supported: the pre-bridge terminal generation (DSH ≤0.2.0,
+Only 0.2.1 (from rc.2) through 0.4.x is supported: the pre-bridge terminal generation (DSH ≤0.2.0,
 where a plugin could drive a browser terminal through `terminalController.follow` /
 `write`) was removed, so the terminal tool reports that it cannot drive a terminal
 on those hosts instead of reaching into the user's shell. The other tools are
 plain subprocess calls and still run there, but the package itself does not claim
 that support.
 
-Verified against DSH **0.3.0-rc.5** (and 0.3.0-rc.2, 0.2.2-rc.5, 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
+DSH 0.4 moved a workspace's directory from `workspace.path` into its default environment
+(`workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`). The WSL channel
+reads the new location for workspace labels and keeps the old `workspace.path` fallback.
+
+Verified against DSH **0.4.0-rc.2** (and 0.3.0-rc.5, 0.3.0-rc.2, 0.2.2-rc.5, 0.2.3-alpha.2, and 0.2.2-rc.1 before them): the tool schemas pass DSH's own
 `assertSupportedJsonSchema`, the subprocess seam is exercised against the real
 provider rather than a shim, and the background-job path is checked against the
 real job registry, including the session-id ownership fence (0.2.1 hands out
@@ -892,7 +896,7 @@ row.
 ### Tests
 
 ```sh
-npm test          # 1701 host checks against real WSL (shim for ctx.subprocess) + 318 client checks
+npm test          # 1705 host checks against real WSL (shim for ctx.subprocess) + 318 client checks
 npm run test:real # the same checks against the REAL provider, plus the seam-fact suite
 ```
 

@@ -29,7 +29,7 @@ import { buildCdCommand, quotePath, shellQuote, windowsPathToWsl } from '../lib/
 import { FS_EXIT, expandIncludeGlobs, grepFallbackPattern, grepScript, parseGrepZ, parseRgJson, previewLine, readScript, writeScript } from '../lib/fs-ops.js'
 import { computeHunks, HUNK_CONTEXT } from '../lib/hunks.js'
 import { destructiveReason } from '../lib/guard.js'
-import { channelSessionOf, createChannel, firstUserLine, SAY_PREFIX, sessionRecordOf, titlesOf, validSessionId, walletText } from '../lib/channel.js'
+import { channelSessionOf, createChannel, firstUserLine, SAY_PREFIX, sessionRecordOf, titlesOf, validSessionId, walletText, workspaceDirectoryOf } from '../lib/channel.js'
 import { cleanStderr, formatResult, normalizeExitCode, streamFacts } from '../lib/result.js'
 import { assertLauncherReachable, collectForwardEnv, resolveDistro, sessionCwdOf } from '../lib/runner.js'
 import { capabilityLines, launcherSummary, parseFacts, workspaceLine } from '../lib/diagnostics.js'
@@ -5029,7 +5029,7 @@ async function toolTests(tools, shim) {
   // prerelease comparator is on 0.2.1, even though those are the releases the
   // plugin is verified against (and DSH's install gate reads engines.dsh first).
   eq('the manifest declares the DSH range the market reads', manifest.engines?.dsh,
-    '^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2')
+    '^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.2 || ^0.3.0-rc.2 || ^0.4.0-rc.2')
 
 
   // The optional half: it must address a real composed row by id, must not switch
@@ -7564,6 +7564,45 @@ async function channelUnitTests() {
     await channel.stop()
     try { rmSync(home, { recursive: true, force: true }) } catch {}
   }
+
+  // DSH 0.4 moved a workspace's directory into its default environment. Both the old
+  // `workspace.path` and the new `defaultEnvironmentId → environments.mainDirectory()`
+  // shapes must resolve, because the channel still runs on older hosts too.
+  eq('a workspace directory resolves through its default environment',
+    workspaceDirectoryOf({ environments: { mainDirectory: (id) => (id === 'env-1' ? 'D:\\wsl-new' : '') } },
+      { defaultEnvironmentId: 'env-1' }), 'D:\\wsl-new')
+  eq('an older workspace still reads its direct path',
+    workspaceDirectoryOf(undefined, { path: 'D:\\wsl-old' }), 'D:\\wsl-old')
+
+  // DSH 0.4 workspace timestamps are ISO strings. The newest workspace must still win when
+  // `/new` picks the workspace to attach a channel-created Session to.
+  const newWorkspaceCalls = []
+  const newWorkspaceChannel = createChannel({
+    ctx: {
+      get(name) {
+        return {
+          sessionController: {
+            async create(request) { newWorkspaceCalls.push(request); return { sessionId: request.sessionId } },
+          },
+          workspaceRegistry: {
+            archivedSessionIds: [],
+            environments: { mainDirectory: (id) => (id === 'env-new' ? 'D:\\new-work' : 'D:\\old-work') },
+            list: () => [
+              { id: 'ws-old', defaultEnvironmentId: 'env-old', title: 'Old', updatedAt: '2026-11-01T00:00:00.000Z', sessionIds: [] },
+              { id: 'ws-new', defaultEnvironmentId: 'env-new', title: '', updatedAt: '2026-12-01T00:00:00.000Z', sessionIds: [] },
+            ],
+          },
+        }[name]
+      },
+      on() { return () => {} },
+    },
+    config: { channelEnabled: true, channelSession: 'wsl' },
+    env: { USERPROFILE: home },
+  })
+  const newestWorkspace = await newWorkspaceChannel.createSession('brand-new')
+  eq('a channel-created session attaches to the workspace with the newest string timestamp',
+    newWorkspaceCalls[0]?.workspaceId, 'ws-new')
+  eq('and the requested session id is returned', newestWorkspace.sessionId, 'brand-new')
 
   // What the picker (and `dsh list`) is allowed to show: top-level, unarchived, titled
   // conversations, newest first, plus the configured session even while it has no title.
